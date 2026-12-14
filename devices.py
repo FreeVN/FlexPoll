@@ -176,6 +176,19 @@ TYPES: dict[str, dict] = {
         "transport": "tcp",
         "baud_hint": "TCP 502",
     },
+    "carrier_61aq": {
+        "name": "Carrier AquaSnap 61AQ",
+        "brand": "Carrier",
+        "group": "Warmtepomp",
+        "kind": "61AQ 040-140 · PIC6",
+        "sub": "lucht-water · RTU of TCP",
+        "desc": "status · temps · alarmen · setpoints",
+        "icon": "heatpump",
+        "accent": "#0099D8",
+        "transport": "rtu",
+        "transports": ["rtu", "tcp"],
+        "baud_hint": "9600 8N1 · TCP 502",
+    },
     "clivet": {
         "name": "Clivet WiSAN-YSE",
         "brand": "Clivet",
@@ -1144,6 +1157,107 @@ def read_lg_ub40(bus: Bus, mod: dict) -> dict:
     }
 
 
+# ------------------------------------------------------- Carrier AquaSnap 61AQ (PIC6)
+# Registermap ECG-SR-050 "AQUASNAP_61AQ_040-140". De adressen hieronder zijn de
+# decimale 'Address'-kolom uit die tabel (0-based register-offset in het blok).
+# Het toestel kan metric (°C) of imperial (°F) leveren; de waarden komen ongewijzigd
+# binnen en worden niet stil omgerekend — enkel het eenheidslabel volgt het toestel.
+C61_CTRL_LIMITS_F = (-4.0, 167.0)          # PROTOCOL_CTRL_PNT
+C61_CSP1_LIMITS_F = (43.7, 68.0)           # SETPOINT_csp1
+C61_HSP1_LIMITS_F = (77.0, 167.0)          # SETPOINT_hsp1
+
+
+def _c61_u32(regs: list[int], i: int) -> int:
+    return ((regs[i] & 0xFFFF) << 16) | (regs[i + 1] & 0xFFFF)
+
+
+def _c61_is_celsius(ewt) -> bool:
+    if ewt is None:
+        return True
+    return -40.0 <= ewt <= 60.0
+
+
+def _c61_limits(bounds_f, celsius: bool):
+    lo, hi = bounds_f
+    if not celsius:
+        return lo, hi
+    return (lo - 32.0) * 5.0 / 9.0, (hi - 32.0) * 5.0 / 9.0
+
+
+def _c61_device_celsius(bus: Bus, addr: int) -> bool:
+    """Lees het binnenkomende water om °C/°F te bepalen (eenheid volgt het toestel)."""
+    try:
+        regs = bus.read_input(addr, 0, 2)
+        return _c61_is_celsius(_f32r(regs[0], regs[1]))
+    except ModbusError:
+        return True
+
+
+def read_carrier_61aq(bus: Bus, mod: dict) -> dict:
+    """Carrier AquaSnap 61AQ via PIC6 — Modbus RTU (RS-485) of Modbus TCP, zelfde map."""
+    a = mod["address"]
+    base = bus.read_input(a, 0, 16)        # 0..15   EWT, LWT, OAT, CWST, regelpunt, setpunt, vraag, capaciteit
+    live = bus.read_input(a, 16, 8)        # 16..23  min. start, net-cmd start/stop
+    io = bus.read_input(a, 24, 16)         # 24..39  noodstop, run-relais, remote aan/uit
+    st = bus.read_input(a, 40, 8)          # 40..47  bedieningstype, status, koel/verwarm, setpuntkeuze
+    pr = bus.read_input(a, 72, 4)          # 72..75  waterdruk in/uit
+    pumps = bus.read_input(a, 98, 4)       # 98..101 pomp 1/2
+    dhw = bus.read_input(a, 180, 8)        # 180..187 DHW-modus + DHW-temperatuur
+    pwr = bus.read_input(a, 222, 2)        # 222     actueel vermogen (kW)
+    hrs = bus.read_input(a, 1000, 2)       # 1000    bedrijfsuren
+    alarms = bus.read_input(a, 1100, 4)    # 1100/1102 actuele alarmcodes
+    sp = bus.read_holding(a, 900, 8)       # 900/906 csp1 / hsp1
+    cmd = bus.read_holding(a, 3010, 16)    # 3010/3014/3022/3024
+    sel = bus.read_holding(a, 3044, 4)     # 3044 koel/verwarm, 3046 setpuntkeuze
+    occ = bus.read_holding(a, 3114, 4)     # 3114 bezet-cmd
+
+    ewt = _f32r(base[0], base[1])
+    celsius = _c61_is_celsius(ewt)
+    return {
+        "serial": None,
+        "values": {
+            "unit": "°C" if celsius else "°F",
+            "ewt": ewt,
+            "lwt": _f32r(base[2], base[3]),
+            "oat": _f32r(base[4], base[5]),
+            "cwst": _f32r(base[6], base[7]),
+            "ctrl_pnt": _f32r(base[8], base[9]),
+            "act_sp": _f32r(base[10], base[11]),
+            "dem_lim": _c61_u32(base, 12),
+            "cap_t": _c61_u32(base, 14),
+            "min_left": _f32r(live[4], live[5]),
+            "net_cmd": _c61_u32(live, 6),
+            "emstop": _c61_u32(io, 0),
+            "run_relay": _c61_u32(io, 4),
+            "onoff_sw": _c61_u32(io, 6),
+            "ctrl_typ": _c61_u32(st, 0),
+            "status": _c61_u32(st, 2),
+            "hc_sel": _c61_u32(st, 4),
+            "sp_sel": _c61_u32(st, 6),
+            "ewp": _f32r(pr[0], pr[1]),
+            "lwp": _f32r(pr[2], pr[3]),
+            "pump1": _c61_u32(pumps, 0),
+            "pump2": _c61_u32(pumps, 2),
+            "dhw_mode": _c61_u32(dhw, 0),
+            "dhw_t": _f32r(dhw[4], dhw[5]),
+            "kw": _f32r(pwr[0], pwr[1]),
+            "hours": _f32r(hrs[0], hrs[1]),
+            "alarm1": _c61_u32(alarms, 0),
+            "alarm2": _c61_u32(alarms, 2),
+            "csp1": _f32r(sp[0], sp[1]),
+            "hsp1": _f32r(sp[6], sp[7]),
+            "set_ctrl": _f32r(cmd[0], cmd[1]),
+            "set_dem": _c61_u32(cmd, 4),
+            "set_on": _c61_u32(cmd, 12),
+            "set_emstop": _c61_u32(cmd, 14),
+            "set_hc": _c61_u32(sel, 0),
+            "set_spsel": _c61_u32(sel, 2),
+            "set_occ": _c61_u32(occ, 0),
+            "alarms_on": 1 if (_c61_u32(alarms, 0) or _c61_u32(alarms, 2)) else 0,
+        },
+    }
+
+
 READERS = {
     "em18r": read_em18r,
     "em18d": read_em18d,
@@ -1159,6 +1273,7 @@ READERS = {
     "belimo_epiv6": read_belimo_epiv6,
     "generic": read_generic,
     "carrier_sms": read_carrier,
+    "carrier_61aq": read_carrier_61aq,
     "clivet": read_clivet,
     "clivet_slave": read_clivet_slave,
     "daikin": read_daikin,
@@ -1234,6 +1349,71 @@ def perform(bus: Bus, mod: dict, op: str, data: dict) -> str:
             bus.write_registers(addr, 126, _f32_words(temp))   # 400127 (FLOAT)
             return f"DHW-setpunt -> {temp:.1f} °C"
         raise ActionError(f"actie '{op}' niet ondersteund voor Carrier SMS")
+
+    if mtype == "carrier_61aq":
+        # Yolo-schrijven mag, maar nooit buiten de grenzen uit de leverancierstabel
+        # (ECG-SR-050) en nooit naar de noodstop: die blijft lees-only.
+        celsius = _c61_device_celsius(bus, addr)
+
+        def _words(reg: int, values: list[int]) -> None:
+            if mod.get("swap"):
+                values = list(reversed(values))
+            bus.write_registers(addr, reg, values)
+
+        def _f32w(reg: int, value: float) -> None:
+            _words(reg, _f32_words(float(value)))
+
+        def _u32w(reg: int, value: int) -> None:
+            v = int(value) & 0xFFFFFFFF
+            _words(reg, [(v >> 16) & 0xFFFF, v & 0xFFFF])
+
+        if op == "set_onoff":
+            on = bool(int(data.get("value", 0)))
+            _u32w(3022, 1 if on else 0)
+            return f"net-cmd start/stop -> {'AAN' if on else 'UIT'}"
+        if op == "set_hc":
+            val = int(data.get("value", -1))
+            if val not in (0, 1, 2, 3):
+                raise ActionError("koel/verwarm-keuze moet 0..3 zijn (betekenis zie PIC6-tabel)")
+            _u32w(3044, val)
+            return f"koel/verwarm-keuze -> code {val}"
+        if op == "set_spsel":
+            val = int(data.get("value", -1))
+            if val not in (0, 1, 2):
+                raise ActionError("setpuntkeuze moet 0, 1 of 2 zijn")
+            _u32w(3046, val)
+            return f"setpuntkeuze -> code {val}"
+        if op == "set_demand":
+            val = int(round(float(data.get("value", -999))))
+            if not 0 <= val <= 100:
+                raise ActionError("vraagbeperking moet tussen 0 en 100 % liggen")
+            _u32w(3014, val)
+            return f"vraagbeperking -> {val} %"
+        if op == "set_occ":
+            val = 1 if int(data.get("value", 0)) else 0
+            _u32w(3114, val)
+            return f"bezet-cmd -> {val}"
+        if op == "set_ctrl":
+            lo, hi = _c61_limits(C61_CTRL_LIMITS_F, celsius)
+            val = float(data.get("value", -9999))
+            if not lo <= val <= hi:
+                raise ActionError(
+                    f"regelpunt moet tussen {lo:.1f} en {hi:.1f} {'°C' if celsius else '°F'} liggen")
+            _f32w(3010, val)
+            return f"regelpunt -> {val:.1f} {'°C' if celsius else '°F'}"
+        if op == "set_setpoint":
+            which = str(data.get("which") or "csp1")
+            if which not in ("csp1", "hsp1"):
+                raise ActionError("setpunt moet csp1 of hsp1 zijn")
+            reg, bounds = (900, C61_CSP1_LIMITS_F) if which == "csp1" else (906, C61_HSP1_LIMITS_F)
+            lo, hi = _c61_limits(bounds, celsius)
+            val = float(data.get("value", -9999))
+            if not lo <= val <= hi:
+                raise ActionError(
+                    f"{which} moet tussen {lo:.1f} en {hi:.1f} {'°C' if celsius else '°F'} liggen")
+            _f32w(reg, val)
+            return f"{which} -> {val:.1f} {'°C' if celsius else '°F'}"
+        raise ActionError(f"actie '{op}' niet ondersteund voor Carrier AquaSnap 61AQ")
 
     if mtype == "clivet":
         if op == "set_mode":

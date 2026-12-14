@@ -27,13 +27,15 @@
   let activeTab = localStorage.getItem("ml-tab") || "rtu";
 
   const isTcp = (m) => m.transport === "tcp";
+  const isDual = (t) => Array.isArray(t.transports) && t.transports.length > 1;
   const tabAllows = (key, t) => {
     if (activeTab === "bacnet" || activeTab === "mstp") return false;
-    if (activeTab === "tcp") return t.transport === "tcp" || key === "generic";
-    return t.transport !== "tcp";
+    if (activeTab === "tcp") return t.transport === "tcp" || key === "generic" || isDual(t);
+    return t.transport !== "tcp" || isDual(t);
   };
   const tabAllowsModule = (m) => {
     if (activeTab === "bacnet" || activeTab === "mstp") return false;
+    if (isDual(TYPES[m.type] || {})) return true;
     return activeTab === "tcp" ? isTcp(m) : !isTcp(m);
   };
   let WCONTROL = {}, LGMODES = {};
@@ -299,6 +301,13 @@
           </div>
         </div>
         <div class="card-meta">
+          ${isDual(t) ? `
+          <div class="addr"><label>Bus</label>
+            <select data-role="transport">
+              <option value="rtu"${m.transport === "tcp" ? "" : " selected"}>RS-485</option>
+              <option value="tcp"${m.transport === "tcp" ? " selected" : ""}>TCP/IP</option>
+            </select>
+          </div>` : ""}
           ${m.transport === "tcp" ? `
           <div class="addr"><label>IP</label>
             <input type="text" inputmode="decimal" value="${esc(m.ip || "")}" placeholder="192.168.1.50" data-role="ip">
@@ -690,6 +699,71 @@
             <button class="btn small primary" type="button" data-act="setdhw">Zet</button>
           </div>`;
 
+      case "carrier_61aq":
+        return `
+          <div class="chips">
+            <span class="chip" data-role="onchip">—</span>
+            <span class="chip" data-role="modechip">—</span>
+            <span class="chip" data-role="alarmchip">—</span>
+            <span class="chip" title="Nog niet op een echt toestel getest">⚠ ongetest</span>
+          </div>
+          <div class="bigval"><span class="n" data-role="lwt">—</span><span class="u" data-role="unit">°C</span></div>
+          <div class="subval" data-role="flowsub">—</div>
+          <div style="margin-top:8px">
+            <div class="kv"><span>Ingang water</span><b><span data-role="ewt">—</span> <span data-role="unit2">°C</span></b></div>
+            <div class="kv"><span>Buiten</span><b><span data-role="oat">—</span> <span data-role="unit3">°C</span></b></div>
+            <div class="kv"><span>Actief setpunt</span><b><span data-role="act_sp">—</span> <span data-role="unit4">°C</span></b></div>
+            <div class="kv"><span>DHW-vat</span><b><span data-role="dhw_t">—</span> <span data-role="unit5">°C</span></b></div>
+            <div class="kv"><span>Capaciteit</span><b><span data-role="cap_t">—</span> %</b></div>
+            <div class="kv"><span>Vermogen</span><b><span data-role="kw">—</span> kW</b></div>
+            <div class="kv"><span>Pompen</span><b><span data-role="pumps">—</span></b></div>
+            <div class="kv"><span>Waterdruk in / uit</span><b><span data-role="ewp">—</span> / <span data-role="lwp">—</span> bar</b></div>
+            <div class="kv"><span>Bedrijfsuren</span><b><span data-role="hours">—</span> h</b></div>
+            <div class="kv"><span>Alarmcodes</span><b><span data-role="alarms">—</span></b></div>
+          </div>
+          <div class="ctrl-row" style="margin-top:10px">
+            <label>Aan / uit</label>
+            <label class="switch"><input type="checkbox" data-role="onoff"><i></i></label>
+          </div>
+          <div class="ctrl-row">
+            <label>Bezet</label>
+            <label class="switch"><input type="checkbox" data-role="occ"><i></i></label>
+          </div>
+          <div class="ctrl-row">
+            <label>Koel/verwarm</label>
+            <input type="number" min="0" max="3" step="1" data-role="hc" placeholder="code 0-3">
+            <button class="btn small primary" type="button" data-act="sethc">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label>Setpuntkeuze</label>
+            <input type="number" min="0" max="2" step="1" data-role="spsel" placeholder="code 0-2">
+            <button class="btn small primary" type="button" data-act="setspsel">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label>Vraagbeperking</label>
+            <input type="number" min="0" max="100" step="1" data-role="demand" placeholder="%">
+            <button class="btn small primary" type="button" data-act="setdemand">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label>Regelpunt</label>
+            <input type="number" step="0.1" data-role="ctrlpnt" placeholder="—">
+            <button class="btn small primary" type="button" data-act="setctrl">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label>Setpunt csp1</label>
+            <input type="number" step="0.1" data-role="csp1" placeholder="—">
+            <button class="btn small primary" type="button" data-act="setcsp1">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label>Setpunt hsp1</label>
+            <input type="number" step="0.1" data-role="hsp1" placeholder="—">
+            <button class="btn small primary" type="button" data-act="sethsp1">Zet</button>
+          </div>
+          <div class="ctrl-row">
+            <label title="PIC6: swap_b 0 = AB (big endian), 1 = BA (little endian)">Woordvolgorde BA</label>
+            <label class="switch"><input type="checkbox" data-role="swap"><i></i></label>
+          </div>`;
+
       case "clivet":
         return `
           <div class="chips">
@@ -938,6 +1012,45 @@
         if (sw) sw.checked = !!v.on;
         const cs = card.querySelector('[data-role="cmode"]');
         if (cs && document.activeElement !== cs) cs.value = String(v.mode_cmd);
+      }
+      if (m.type === "carrier_61aq") {
+        const un = v.unit || "°C";
+        for (const role of ["unit", "unit2", "unit3", "unit4", "unit5"]) setText(card, role, un);
+        setText(card, "lwt", num(v.lwt, 1));
+        setText(card, "ewt", num(v.ewt, 1));
+        setText(card, "oat", num(v.oat, 1));
+        setText(card, "act_sp", num(v.act_sp, 1));
+        setText(card, "dhw_t", v.dhw_t != null ? num(v.dhw_t, 1) : "—");
+        setText(card, "cap_t", v.cap_t != null ? String(v.cap_t) : "—");
+        setText(card, "kw", num(v.kw, 1));
+        setText(card, "pumps", `${v.pump1 ? "1" : "–"} / ${v.pump2 ? "2" : "–"}`);
+        setText(card, "ewp", num(v.ewp, 1));
+        setText(card, "lwp", num(v.lwp, 1));
+        setText(card, "hours", v.hours != null ? num(v.hours, 0) : "—");
+        setText(card, "alarms", (v.alarm1 || v.alarm2) ? `${v.alarm1 ?? 0} · ${v.alarm2 ?? 0}` : "geen");
+        setText(card, "flowsub", `status ${v.status ?? "—"} · bediening ${v.ctrl_typ ?? "—"}`);
+        const oc = card.querySelector('[data-role="onchip"]');
+        if (oc) { oc.textContent = v.set_on ? "AAN" : "UIT"; oc.className = "chip " + (v.set_on ? "ok" : ""); }
+        const mc = card.querySelector('[data-role="modechip"]');
+        if (mc) { mc.textContent = `koel/verw ${v.hc_sel ?? "—"}`; mc.className = "chip blue"; }
+        const ac = card.querySelector('[data-role="alarmchip"]');
+        if (ac) { ac.textContent = (v.alarm1 || v.alarm2) ? "ALARM" : "geen fout"; ac.className = "chip " + ((v.alarm1 || v.alarm2) ? "err" : "ok"); }
+        const sw = card.querySelector('[data-role="onoff"]');
+        if (sw) sw.checked = !!v.set_on;
+        const ob = card.querySelector('[data-role="occ"]');
+        if (ob) ob.checked = !!v.set_occ;
+        const wb = card.querySelector('[data-role="swap"]');
+        if (wb) wb.checked = !!m.swap;
+        for (const [role, key] of [["csp1", "csp1"], ["hsp1", "hsp1"], ["ctrlpnt", "set_ctrl"]]) {
+          const el = card.querySelector(`[data-role="${role}"]`);
+          if (el && document.activeElement !== el) el.placeholder = isNum(v[key]) ? `${num(v[key], 1)} ${un}` : "—";
+        }
+        const dm = card.querySelector('[data-role="demand"]');
+        if (dm && document.activeElement !== dm) dm.placeholder = v.set_dem != null ? `${v.set_dem} %` : "%";
+        const hc = card.querySelector('[data-role="hc"]');
+        if (hc && document.activeElement !== hc) hc.placeholder = `code ${v.hc_sel ?? 0}`;
+        const ss = card.querySelector('[data-role="spsel"]');
+        if (ss && document.activeElement !== ss) ss.placeholder = `code ${v.sp_sel ?? 0}`;
       }
       if (m.type === "clivet") {
         setText(card, "two", num(v.two, 1));
@@ -1307,6 +1420,7 @@
         transport: m.transport || "rtu", ip: m.ip || "", port: m.port || 502,
         points: m.points || [],
         unit: m.type === "clivet_slave" ? m.unit : undefined,
+        swap: m.type === "carrier_61aq" ? !!m.swap : undefined,
       })),
       // Zonder dit blok wist elke gewone save de BBMD-instelling en de
       // handmatig toegevoegde toestellen (die staan niet in `modules`).
@@ -2206,6 +2320,48 @@
         doAction(id, "set_setpoint", { value: val });
         return;
       }
+      if (e.target.closest('[data-act="sethc"]')) {
+        const input = card.querySelector('[data-role="hc"]');
+        const val = parseInt(input.value, 10);
+        if (!Number.isFinite(val)) { toast("Vul een code 0-3 in", "err"); return; }
+        doAction(id, "set_hc", { value: val });
+        return;
+      }
+      if (e.target.closest('[data-act="setspsel"]')) {
+        const input = card.querySelector('[data-role="spsel"]');
+        const val = parseInt(input.value, 10);
+        if (!Number.isFinite(val)) { toast("Vul een code 0-2 in", "err"); return; }
+        doAction(id, "set_spsel", { value: val });
+        return;
+      }
+      if (e.target.closest('[data-act="setdemand"]')) {
+        const input = card.querySelector('[data-role="demand"]');
+        const val = parseFloat(input.value);
+        if (!isFinite(val)) { toast("Vul een percentage in", "err"); return; }
+        doAction(id, "set_demand", { value: val });
+        return;
+      }
+      if (e.target.closest('[data-act="setctrl"]')) {
+        const input = card.querySelector('[data-role="ctrlpnt"]');
+        const val = parseFloat(input.value);
+        if (!isFinite(val)) { toast("Vul een regelpunt in", "err"); return; }
+        doAction(id, "set_ctrl", { value: val });
+        return;
+      }
+      if (e.target.closest('[data-act="setcsp1"]')) {
+        const input = card.querySelector('[data-role="csp1"]');
+        const val = parseFloat(input.value);
+        if (!isFinite(val)) { toast("Vul een csp1-setpunt in", "err"); return; }
+        doAction(id, "set_setpoint", { value: val, which: "csp1" });
+        return;
+      }
+      if (e.target.closest('[data-act="sethsp1"]')) {
+        const input = card.querySelector('[data-role="hsp1"]');
+        const val = parseFloat(input.value);
+        if (!isFinite(val)) { toast("Vul een hsp1-setpunt in", "err"); return; }
+        doAction(id, "set_setpoint", { value: val, which: "hsp1" });
+        return;
+      }
       if (e.target.closest('[data-act="setdhw"]')) {
         const input = card.querySelector('[data-role="dhw"]');
         const val = parseFloat(input.value);
@@ -2269,6 +2425,23 @@
         doAction(id, "set_override", { value: Number(e.target.value) });
         return;
       }
+      if (role === "transport") {
+        if (mod) {
+          mod.transport = e.target.value === "tcp" ? "tcp" : "rtu";
+          if (mod.transport === "tcp") { mod.port = mod.port || 502; }
+        }
+        topologySig = null;
+        saveConfig();
+        renderTopology(state.modules);
+        toast(`Transport → ${mod && mod.transport === "tcp" ? "TCP/IP" : "RS-485"}`, "ok");
+        return;
+      }
+      if (role === "swap" && mod?.type === "carrier_61aq") {
+        mod.swap = e.target.checked;
+        saveConfig();
+        toast(`32-bit woordvolgorde → ${mod.swap ? "BA (little endian)" : "AB (big endian)"}`, "ok");
+        return;
+      }
       if (role === "ip") {
         if (mod) mod.ip = e.target.value.trim();
         saveConfig();
@@ -2283,6 +2456,10 @@
       }
       if (role === "onoff" && ["carrier_sms", "clivet", "daikin"].includes(mod?.type)) {
         doAction(id, "set_onoff", { value: e.target.checked ? 1 : 0 });
+        return;
+      }
+      if (role === "occ" && mod?.type === "carrier_61aq") {
+        doAction(id, "set_occ", { value: e.target.checked ? 1 : 0 });
         return;
       }
       if (role === "cmode" && ["carrier_sms", "clivet"].includes(mod?.type)) {

@@ -13,6 +13,31 @@ voor de UI, `python3 app.py --version` en de git-tag.
 
 ## [Unreleased]
 
+### Added
+
+- **Carrier AquaSnap 61AQ (PIC6) als tegel, zowel op Modbus RTU als op Modbus
+  TCP/IP.** Dezelfde reader en hetzelfde registerbeeld voor beide transporten;
+  in de kaart kies je per toestel `RS-485` of `TCP/IP`. Bron: leverancierstabel
+  `ECG-SR-050` (419 punten) en de PIC6-handleiding `ECG-UG-19-004` (op vraag van
+  Free van Nieuwenhove). De tegel leest status, temperaturen, pompen/druk,
+  vermogen, bedrijfsuren en de twee actuele alarmcodes, en schrijft aan/uit,
+  bezet, koel/verwarm-keuze, setpuntkeuze, vraagbeperking, regelpunt en de
+  setpunten csp1/hsp1 — met de min/max uit de leverancierstabel als harde grens
+  (server-side, dus ook via de API). De noodstop blijft lees-only.
+- **Eenheden volgen het toestel.** Metric (°C) en imperial (°F) worden niet stil
+  omgerekend: het label komt van de gemeten watertemperatuur en de
+  schrijfcontrole schaalt de grenzen mee. `Woordvolgorde BA` dekt de
+  `swap_b`-instelling van de PIC6 (TCP default little endian).
+- **Dual-transport-tegels.** Een moduletype kan nu `transports: ["rtu","tcp"]`
+  declareren; de kaart toont dan een buskeuze en de tegel verschijnt op beide
+  tabs.
+- **⚠-badge "ongetest"** op de Carrier-tegel en een waarschuwingsblok op de
+  documentatiepagina: de kaart is in de simulator geverifieerd, niet op een
+  draaiende chiller.
+- Documentatiepagina `docs/carrier-61aq.md` (registerbron, schrijfbereiken,
+  eenheid, woordvolgorde, inbedrijfname van de PIC6).
+
+
 ## [1.8.3] — 2026-11-25
 
 ### Fixed

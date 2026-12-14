@@ -421,6 +421,8 @@ class App:
                 entry["port"] = min(65535, max(1, int(mod.get("port") or 502)))
             if mtype == "generic":
                 entry["points"] = _norm_points(mod.get("points"))
+            if mtype == "carrier_61aq":
+                entry["swap"] = bool(mod.get("swap"))
             if mtype == "clivet_slave":
                 try:
                     unit = int(mod.get("unit") or 1)
@@ -1442,6 +1444,10 @@ class App:
                 return self._hit(addr, "belimo", confidence=96,
                                  reason=f"device-id: {_id_txt()}", ident=ident)
 
+        if "carrier" in blob:
+            return self._hit(addr, "carrier_61aq", confidence=97,
+                             reason=f"device-id: {_id_txt()}", ident=ident)
+
         if "metz" in blob:
             # Metz heeft meerdere MR-modules met een eigen map; alleen de MR-SI4
             # heeft een tegel. Zeg bij de rest wél wie het is, maar verzin geen
@@ -1454,6 +1460,22 @@ class App:
                              ident=ident,
                              name=(ident.get("product_name") or ident.get("product")
                                    or "Metz-module"))
+
+        # Carrier AquaSnap 61AQ zonder device-id: drie onafhankelijke registers moeten
+        # samen kloppen (unit-status, alarmcodeblok én net-cmd). Eén alleen is te zwak —
+        # een toestel dat op onbepaalde registers 0 teruggeeft laat elk profiel passen.
+        try:
+            stv = bus.read_input(addr, 42, 2)
+            alv = bus.read_input(addr, 1100, 4)
+            cmv = bus.read_holding(addr, 3022, 2)
+            status = (stv[0] << 16) | stv[1]
+            alarm1 = (alv[0] << 16) | alv[1]
+            net_cmd = (cmv[0] << 16) | cmv[1]
+            if status <= 30 and alarm1 <= 9999 and net_cmd in (0, 1):
+                return self._hit(addr, "carrier_61aq", confidence=62,
+                                 reason="register-vingerafdruk: unit-status + alarmcodes + net-cmd")
+        except ModbusError:
+            pass
 
         # 0) Gruner VAV zonder device-id. Drie registers samen zijn genoeg:
         # reg 130 = het eigen adres (dat kan een ander niet verzinnen), reg 201 =

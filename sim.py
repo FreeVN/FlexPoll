@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import math
+import struct
 import time
 
 from modbus_rtu import ModbusException, ModbusTimeout
@@ -97,6 +98,50 @@ class SimBus:
         self.extra_coils = {9: [1, 1, 0, 0, 0, 0, 0], 30: [1, 0, 1, 0, 0, 0, 0, 0]}
         self.extra_di = {9: [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]}
 
+        # --- 31 = Carrier AquaSnap 61AQ (PIC6), metriek: waarden in °C ---
+        def _f32(v: float) -> list[int]:
+            return list(struct.unpack(">HH", struct.pack(">f", v)))
+
+        def _pair(reg: int, v: float) -> None:
+            words = _f32(v)
+            self.extra_ir[31][reg] = words[0]
+            self.extra_ir[31][reg + 1] = words[1]
+
+        self.extra_ir[31] = {40: 0, 41: 2, 42: 0, 43: 4, 44: 0, 45: 2, 46: 0, 47: 0,
+                             22: 0, 23: 1, 24: 0, 25: 0, 28: 0, 29: 1, 30: 0, 31: 1,
+                             98: 0, 99: 1, 100: 0, 101: 0,
+                             180: 0, 181: 1, 1100: 0, 1101: 0, 1102: 0, 1103: 0}
+        _pair(0, 12.5)      # EWT
+        _pair(2, 45.0)      # LWT
+        _pair(4, 8.2)       # OAT
+        _pair(6, 44.0)      # CWST
+        _pair(8, 45.0)      # regelpunt
+        _pair(10, 45.0)     # actief setpunt
+        _pair(12, 100.0)    # vraagbeperking (u32 met 0-high word)
+        self.extra_ir[31][12] = 0
+        self.extra_ir[31][13] = 100
+        _pair(14, 0.0)
+        self.extra_ir[31][14] = 0
+        self.extra_ir[31][15] = 63          # capaciteit 63 %
+        _pair(16, 0.0)      # min. start
+        _pair(20, 0.0)      # minuten tot start
+        _pair(72, 2.4)      # EWP
+        _pair(74, 2.1)      # LWP
+        _pair(184, 52.0)    # DHW-vat
+        _pair(222, 24.5)    # kW
+        _pair(1000, 1520.0)  # bedrijfsuren
+        self.extra_hr[31] = {900: 0, 901: 0, 902: 0, 903: 0, 906: 0, 907: 0,
+                             3010: 0, 3011: 0, 3014: 0, 3015: 100,
+                             3022: 0, 3023: 1, 3024: 0, 3025: 0,
+                             3044: 0, 3045: 2, 3046: 0, 3047: 0,
+                             3114: 0, 3115: 1}
+        _f = _f32(7.5)      # csp1 (koel comfort, °C)
+        self.extra_hr[31][900], self.extra_hr[31][901] = _f
+        _f = _f32(45.0)     # hsp1 (verwarm comfort, °C)
+        self.extra_hr[31][906], self.extra_hr[31][907] = _f
+        _f = _f32(45.0)     # regelpunt-setpunt
+        self.extra_hr[31][3010], self.extra_hr[31][3011] = _f
+
         # --- 13 = Metz Connect MR-SI4 (4 S0-tellingangen) ---
         iz = [123456, 98765, 55555, 4321]
         bz = [616, 494, 277, 21]
@@ -147,7 +192,7 @@ class SimBus:
         return True
 
     def _known(self, addr):
-        if addr not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 20, 21, 30):
+        if addr not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 20, 21, 30, 31):
             raise ModbusTimeout(f"geen antwoord van adres {addr}")
 
     # ---------------------------------------------------------------- discovery

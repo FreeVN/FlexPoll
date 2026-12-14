@@ -46,6 +46,7 @@ nav:
   - Eerste meting: snelstart.md
   - Modbus RTU (RS-485): modbus-rtu.md
   - Modbus TCP/IP: modbus-tcp.md
+  - Carrier AquaSnap 61AQ: carrier-61aq.md
   - BACnet/IP: bacnet.md
   - BACnet MS/TP: mstp.md
   - Als het niet werkt: problemen.md
