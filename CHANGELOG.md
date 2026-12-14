@@ -13,6 +13,8 @@ voor de UI, `python3 app.py --version` en de git-tag.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-14
+
 ### Added
 
 - **Carrier AquaSnap 61AQ (PIC6) als tegel, zowel op Modbus RTU als op Modbus
